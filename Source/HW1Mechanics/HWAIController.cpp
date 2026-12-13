@@ -5,11 +5,14 @@
 #include "BehaviorTree/BlackboardComponent.h"
 #include "Engine/Engine.h"
 #include "HWCharacter.h"
+#include "HWAICharacter.h"
+#include "HWFireBeacon.h"
 #include "Kismet/GameplayStatics.h"
 #include "Perception/AIPerceptionComponent.h"
 #include "Perception/AISense_Sight.h"
 #include "Perception/AISenseConfig_Sight.h"
 #include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace HWAIKeys
 {
@@ -20,6 +23,8 @@ const FName IsFleeing(TEXT("IsFleeing"));
 
 AHWAIController::AHWAIController()
 {
+    static ConstructorHelpers::FObjectFinder<UBehaviorTree> Tree(TEXT("/Game/HW2/AI/BT_Enemy"));
+    BehaviorTreeAsset = Tree.Object;
     Blackboard = CreateDefaultSubobject<UBlackboardComponent>(TEXT("Blackboard"));
     BehaviorTreeComponent = CreateDefaultSubobject<UBehaviorTreeComponent>(TEXT("BehaviorTree"));
     BrainComponent = BehaviorTreeComponent;
@@ -50,12 +55,6 @@ void AHWAIController::BeginPlay()
 void AHWAIController::OnPossess(APawn* InPawn)
 {
     Super::OnPossess(InPawn);
-
-    if (!BehaviorTreeAsset)
-    {
-        BehaviorTreeAsset = LoadObject<UBehaviorTree>(
-            nullptr, TEXT("/Game/HW2/AI/BT_Enemy.BT_Enemy"));
-    }
 
     if (!BehaviorTreeAsset || !BehaviorTreeAsset->BlackboardAsset)
     {
@@ -94,6 +93,7 @@ void AHWAIController::OnUnPossess()
             this, &AHWAIController::HandlePlayerInteraction);
     }
     BoundPlayer.Reset();
+    bPlayerVisible = bInteractionFlee = bRetreatFromSanctuary = bPlayerSheltered = false;
     GetWorldTimerManager().ClearTimer(FleeTimerHandle);
     GetWorldTimerManager().ClearTimer(BindRetryTimerHandle);
     Super::OnUnPossess();
@@ -131,14 +131,7 @@ void AHWAIController::HandleTargetPerceptionUpdated(AActor* Actor, FAIStimulus S
     }
 
     bPlayerVisible = Stimulus.WasSuccessfullySensed();
-    if (bPlayerVisible)
-    {
-        SetTargetActor(Actor);
-    }
-    else if (!Blackboard || !Blackboard->GetValueAsBool(HWAIKeys::IsFleeing))
-    {
-        SetTargetActor(nullptr);
-    }
+    RefreshTarget();
 }
 
 void AHWAIController::HandlePlayerInteraction()
@@ -159,11 +152,8 @@ void AHWAIController::HandlePlayerInteraction()
         return;
     }
 
-    if (Blackboard)
-    {
-        Blackboard->SetValueAsObject(HWAIKeys::TargetActor, Player);
-        Blackboard->SetValueAsBool(HWAIKeys::IsFleeing, true);
-    }
+    bInteractionFlee = true;
+    RefreshTarget();
 
     GetWorldTimerManager().SetTimer(
         FleeTimerHandle, this, &AHWAIController::ClearFleeState, FleeDuration, false);
@@ -178,31 +168,32 @@ void AHWAIController::HandlePlayerInteraction()
 
 void AHWAIController::ClearFleeState()
 {
-    if (!Blackboard)
-    {
-        return;
-    }
-
-    Blackboard->SetValueAsBool(HWAIKeys::IsFleeing, false);
-    if (!bPlayerVisible)
-    {
-        Blackboard->ClearValue(HWAIKeys::TargetActor);
-    }
+    bInteractionFlee = false;
+    RefreshTarget();
 }
 
-void AHWAIController::SetTargetActor(AActor* TargetActor)
+void AHWAIController::RefreshTarget()
 {
-    if (!Blackboard)
-    {
-        return;
-    }
+    if (!Blackboard) { return; }
+    const bool bFlee = bInteractionFlee || bRetreatFromSanctuary;
+    const bool bTrackPlayer = bFlee || (bPlayerVisible && !bPlayerSheltered);
+    Blackboard->SetValueAsObject(HWAIKeys::TargetActor, bTrackPlayer ? BoundPlayer.Get() : nullptr);
+    Blackboard->SetValueAsBool(HWAIKeys::IsFleeing, bFlee);
+}
 
-    if (TargetActor)
-    {
-        Blackboard->SetValueAsObject(HWAIKeys::TargetActor, TargetActor);
-    }
-    else
-    {
-        Blackboard->ClearValue(HWAIKeys::TargetActor);
-    }
+void AHWAIController::SenseLight(float DeltaSeconds)
+{
+    AHWCharacter* Player = BoundPlayer.Get();
+    AHWAICharacter* Ghost = Cast<AHWAICharacter>(GetPawn());
+    if (!Blackboard || !Ghost || !Player || Ghost->GetHealth() <= 0.0f) { return; }
+
+    const AHWFireBeacon* Shelter = AHWFireBeacon::FindShelter(*Player);
+    bPlayerSheltered = Shelter != nullptr;
+    bRetreatFromSanctuary = Shelter && FVector::DistSquared2D(
+        Ghost->GetActorLocation(), Shelter->GetActorLocation()) < FMath::Square(750.0f);
+    RefreshTarget();
+
+    const bool bLit = Player->Illuminates(*Ghost);
+    Blackboard->SetValueAsBool(TEXT("InTorchLight"), bLit);
+    if (bLit) { Ghost->ApplyTorchDamage(DeltaSeconds); }
 }

@@ -1,5 +1,6 @@
 #include "HWEditorSetupLibrary.h"
 #include "../HW1Mechanics/HWCharacter.h"
+#include "../HW1Mechanics/HWBTService_Light.h"
 #include "../HW1Mechanics/HWAnimInstance.h"
 #include "../HW1Mechanics/HWBTDecorator_BlackboardState.h"
 #include "../HW1Mechanics/HWBTTask_FindPatrolPoint.h"
@@ -384,6 +385,7 @@ bool BuildBlackboard(UBlackboardData*& OutBlackboard)
     AddBlackboardKey<UBlackboardKeyType_Vector>(OutBlackboard, TEXT("PatrolLocation"));
     AddBlackboardKey<UBlackboardKeyType_Vector>(OutBlackboard, TEXT("FleeLocation"));
     AddBlackboardKey<UBlackboardKeyType_Bool>(OutBlackboard, TEXT("IsFleeing"));
+    AddBlackboardKey<UBlackboardKeyType_Bool>(OutBlackboard, TEXT("InTorchLight"));
     OutBlackboard->UpdateKeyIDs();
     OutBlackboard->UpdateIfHasSynchronizedKeys();
     OutBlackboard->MarkPackageDirty();
@@ -405,6 +407,11 @@ bool BuildBehaviorTree(UBlackboardData* Blackboard, UBehaviorTree*& OutTree)
 
     UBTComposite_Selector* Root =
         NewObject<UBTComposite_Selector>(OutTree, NAME_None, RF_Transactional);
+    Root->Services.Add(NewObject<UHWBTService_Light>(OutTree, NAME_None, RF_Transactional));
+    UBTComposite_Sequence* LightSequence =
+        NewObject<UBTComposite_Sequence>(OutTree, NAME_None, RF_Transactional);
+    LightSequence->NodeName = TEXT("Held by torchlight");
+    AddTaskChild(LightSequence, NewWaitTask(OutTree, 1.0f));
     UBTComposite_Sequence* FleeSequence =
         NewObject<UBTComposite_Sequence>(OutTree, NAME_None, RF_Transactional);
     UBTComposite_Sequence* ChaseSequence =
@@ -430,6 +437,9 @@ bool BuildBehaviorTree(UBlackboardData* Blackboard, UBehaviorTree*& OutTree)
     AddCompositeChild(
         Root, FleeSequence,
         NewStateDecorator(OutTree, TEXT("IsFleeing"), true, true));
+    AddCompositeChild(
+        Root, LightSequence,
+        NewStateDecorator(OutTree, TEXT("InTorchLight"), true, true));
     AddCompositeChild(
         Root, ChaseSequence,
         NewStateDecorator(OutTree, TEXT("TargetActor"), false, true));
@@ -461,7 +471,9 @@ bool BuildBehaviorTree(UBlackboardData* Blackboard, UBehaviorTree*& OutTree)
     Graph->Initialize();
     Graph->UnlockUpdates();
 
-    if (!OutTree->RootNode || OutTree->RootNode->Children.Num() != 3
+    if (!OutTree->RootNode || OutTree->RootNode->Children.Num() != 4
+        || OutTree->RootNode->Services.Num() != 1
+        || OutTree->RootNode->Children[3].Decorators.Num() != 1
         || OutTree->RootNode->Children[0].Decorators.Num() != 1
         || OutTree->RootNode->Children[1].Decorators.Num() != 1
         || OutTree->RootNode->Children[2].Decorators.Num() != 1)
@@ -606,4 +618,12 @@ bool UHWEditorSetupLibrary::BuildHW2Navigation()
         FVector(0, 1200, 110), Projected, FVector(200, 200, 300));
     UE_LOG(LogTemp, Display, TEXT("HW2_NAV_VALID: %d"), bValid);
     return bValid;
+}
+
+
+bool UHWEditorSetupLibrary::BuildGhostTree()
+{
+    UBlackboardData* Blackboard = nullptr;
+    UBehaviorTree* Tree = nullptr;
+    return BuildBlackboard(Blackboard) && BuildBehaviorTree(Blackboard, Tree);
 }

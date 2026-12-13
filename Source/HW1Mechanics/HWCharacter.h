@@ -5,6 +5,9 @@
 #include "HWCharacter.generated.h"
 
 class UInputAction;
+class UPointLightComponent;
+class UStaticMeshComponent;
+class UMaterialInstanceDynamic;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnInteractionTriggered);
 
@@ -24,6 +27,13 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "Interaction")
     bool CanInteract() const;
+
+    UFUNCTION(BlueprintCallable, Category = "Torch")
+    void ToggleTorch();
+
+    bool Illuminates(const AActor& Target) const;
+    float GetFuel() const { return Fuel; }
+    bool IsTorchLit() const { return bTorchLit; }
 
     bool IsWithinInteractionRange(const AActor* Target) const;
 
@@ -67,6 +77,30 @@ protected:
     float RecoveryThreshold = 25.0f;
 
 private:
+    UPROPERTY(VisibleAnywhere, Category = "Torch")
+    TObjectPtr<USceneComponent> TorchGrip;
+
+    UPROPERTY(VisibleAnywhere, Category = "Torch")
+    TObjectPtr<UStaticMeshComponent> TorchTip;
+
+    UPROPERTY(VisibleAnywhere, Category = "Torch")
+    TObjectPtr<UPointLightComponent> TorchLight;
+
+    UPROPERTY()
+    TObjectPtr<UInputAction> TorchAction;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> EmberMaterial;
+
+    static constexpr float FuelCapacity = 60.0f;
+    float Fuel = FuelCapacity;
+    bool bTorchLit = false;
+
+    void UpdateTorchLight();
+
+    UFUNCTION()
+    void RefuelAtBeacon();
+
     float WalkSpeed = 0.0f;
     bool bExhausted = false;
 

@@ -18,6 +18,7 @@ class HW1MECHANICS_API AHWAIController : public AAIController
 
 public:
     AHWAIController();
+    void SenseLight(float DeltaSeconds);
 
 protected:
     virtual void BeginPlay() override;
@@ -41,6 +42,9 @@ private:
     float FleeDuration = 4.0f;
 
     TWeakObjectPtr<AHWCharacter> BoundPlayer;
+    bool bInteractionFlee = false;
+    bool bRetreatFromSanctuary = false;
+    bool bPlayerSheltered = false;
     bool bPlayerVisible = false;
     FTimerHandle FleeTimerHandle;
     FTimerHandle BindRetryTimerHandle;
@@ -53,5 +57,5 @@ private:
 
     void BindToPlayerInteraction();
     void ClearFleeState();
-    void SetTargetActor(AActor* TargetActor);
+    void RefreshTarget();
 };
