@@ -1,5 +1,6 @@
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "HWWaitForNavigation.h"
 #include "Editor.h"
 #include "EngineUtils.h"
 #include "NavigationSystem.h"
@@ -19,32 +20,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHW2RuntimeTest, "HW2.Runtime.FleeMovement",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-class FHW2WaitForNavigation : public IAutomationLatentCommand
-{
-public:
-    explicit FHW2WaitForNavigation(FAutomationTestBase* InTest) : Test(InTest) {}
-    virtual bool Update() override
-    {
-        UWorld* World = GEditor->GetEditorWorldContext().World();
-        UNavigationSystemV1* Nav = UNavigationSystemV1::GetCurrent(World);
-        FNavLocation Projected;
-        if (Nav && !Nav->IsNavigationBuildingLocked()
-            && Nav->ProjectPointToNavigation(FVector(0, 1200, 110), Projected, FVector(200, 200, 300)))
-        {
-            return true;
-        }
-        if (FPlatformTime::Seconds() - Start > 20.0)
-        {
-            Test->AddError(TEXT("Level navigation did not become ready before Play"));
-            return true;
-        }
-        return false;
-    }
-private:
-    FAutomationTestBase* Test;
-    double Start = FPlatformTime::Seconds();
-};
 
 class FHW2CheckMovement : public IAutomationLatentCommand
 {
@@ -179,7 +154,7 @@ private:
 bool FHW2RuntimeTest::RunTest(const FString& Parameters)
 {
     ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/ThirdPerson/Lvl_ThirdPerson")));
-    FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FHW2WaitForNavigation>(this));
+    FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FHWWaitForNavigation>(this));
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
     FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FHW2CheckMovement>(this));
     ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

@@ -10,7 +10,7 @@ public class HW1MechanicsEditorTools : ModuleRules
             "Core", "CoreUObject", "Engine", "UnrealEd", "BlueprintGraph",
             "BlueprintEditorLibrary", "Kismet", "AnimGraph", "HW1Mechanics",
             "AIModule", "AIGraph", "BehaviorTreeEditor", "AssetRegistry",
-            "PCG", "NavigationSystem"
+            "PCG", "NavigationSystem", "InputCore"
         });
     }
 }
