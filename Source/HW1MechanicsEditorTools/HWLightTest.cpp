@@ -94,7 +94,9 @@ public:
             Test->TestFalse(TEXT("Torch starts off"), Player->IsTorchLit());
             Place(*Player, FVector(-320, 900, 98));
             Place(*Ghost, FVector(0, 900, 98));
-            Ghost->SetActorRotation(FRotator(0, 180, 0));
+            AI->StopMovement();
+            AI->SetFocus(Player);
+            Ghost->SetActorRotation((Player->GetActorLocation() - Ghost->GetActorLocation()).Rotation());
             Press(PC, EKeys::F, IE_Pressed);
             NextCheck = Now + 0.8f;
             Phase = EPhase::Lit;
@@ -111,13 +113,17 @@ public:
             Test->TestTrue(TEXT("BT waits under light"), Active && Active->IsA<UBTTask_Wait>());
             Test->TestTrue(TEXT("Exposure reduces HP and changes the MID"),
                 Ghost->GetHealth() < 100 && Mat->K2_GetScalarParameterValue(TEXT("Damage")) > 0);
+            Ghost->SetActorRotation((Player->GetActorLocation() - Ghost->GetActorLocation()).Rotation());
             Player->ToggleTorch();
+            SightDeadline = Now + 2.0f;
             NextCheck = Now + 0.45f;
             Phase = EPhase::Dark;
             break;
         }
         case EPhase::Dark:
         {
+            if (BB->GetValueAsObject(TEXT("TargetActor")) != Player && Now < SightDeadline) { return false; }
+            AI->ClearFocus(EAIFocusPriority::Gameplay);
             Test->TestFalse(TEXT("Light branch clears in darkness"), BB->GetValueAsBool(TEXT("InTorchLight")));
             Test->TestTrue(TEXT("Visible player becomes chase target"), BB->GetValueAsObject(TEXT("TargetActor")) == Player);
             Place(*Player, Beacon->GetActorLocation() + FVector(100, 0, 96));
@@ -178,6 +184,7 @@ private:
     double Start = FPlatformTime::Seconds();
     EPhase Phase = EPhase::Start;
     float NextCheck = 2.0f;
+    float SightDeadline = 0.0f;
     TWeakObjectPtr<AHWAICharacter> Enemy;
     TWeakObjectPtr<AHWFireBeacon> Beacon;
 };

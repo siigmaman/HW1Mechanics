@@ -18,7 +18,20 @@ moon.set_intensity(0.65)
 moon.set_light_color(ue.LinearColor(0.44, 0.57, 0.95, 1))
 by_label["DirectionalLight"].set_actor_rotation(ue.Rotator(pitch=-23, yaw=127, roll=0), False)
 sky = component("SkyLight", ue.SkyLightComponent)
-sky.set_intensity(0.12)
+sky.set_editor_property("real_time_capture", False)
+sky.set_editor_property("source_type", ue.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
+sky.set_editor_property("cubemap", ue.EditorAssetLibrary.load_asset("/Engine/MapTemplates/Sky/SunsetAmbientCubemap"))
+sky.set_intensity(0.06)
+
+dome = component("SM_SkySphere", ue.StaticMeshComponent)
+panorama = ue.EditorAssetLibrary.load_asset("/Game/HW3/Backdrop/M_DreamSuburb")
+if not panorama:
+    raise RuntimeError("Missing panoramic sky material")
+dome.set_material(0, panorama)
+dome.set_editor_property("visible_in_real_time_sky_captures", False)
+dome.set_editor_property("affect_dynamic_indirect_lighting", False)
+dome.set_editor_property("visible_in_ray_tracing", False)
+component("VolumetricCloud", ue.VolumetricCloudComponent).set_visibility(False)
 
 fog = component("ExponentialHeightFog", ue.ExponentialHeightFogComponent)
 fog.set_editor_property("fog_density", 0.018)
@@ -35,7 +48,9 @@ for key, value in (("auto_exposure_min_brightness", 2.0), ("auto_exposure_max_br
     settings.set_editor_property(key, value)
 volume.set_editor_property("settings", settings)
 
-changed_actors = [by_label[name] for name in ("DirectionalLight", "SkyLight", "ExponentialHeightFog", "PostProcessVolume")]
+changed_actors = [by_label[name] for name in (
+    "DirectionalLight", "SkyLight", "SM_SkySphere", "VolumetricCloud", "ExponentialHeightFog", "PostProcessVolume"
+)]
 beacon_class = ue.load_class(None, "/Script/HW1Mechanics.HWFireBeacon")
 for label, xyz in (("HW3_WestFire", (-1150, -630, 2)), ("HW3_EastFire", (1110, 630, 2)),
                    ("HW3_SouthFire", (150, -1390, 2))):
